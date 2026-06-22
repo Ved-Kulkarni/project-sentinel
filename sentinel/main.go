@@ -59,7 +59,7 @@ func apiHandler(rw http.ResponseWriter, r *http.Request) {
 
 			currentRoute = "SECONDARY"
 
-			response, err := client.Get("http://secondary-api:8081/api")
+			response, err := client.Get("http://secondary-api:8082/api")
 
 			if err != nil {
 
@@ -118,7 +118,7 @@ func apiHandler(rw http.ResponseWriter, r *http.Request) {
 
 	currentRoute = "SECONDARY"
 
-	response, err = client.Get("http://secondary-api:8081/api")
+	response, err = client.Get("http://secondary-api:8082/api")
 
 	if err != nil {
 		http.Error(
