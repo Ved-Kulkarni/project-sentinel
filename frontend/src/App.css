@@ -1,0 +1,49 @@
+body {
+  margin: 0;
+  font-family: Arial, Helvetica, sans-serif;
+  background: #111827;
+  color: white;
+}
+
+.container {
+  padding: 40px;
+}
+
+h1 {
+  text-align: center;
+  margin-bottom: 40px;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 20px;
+}
+
+.card {
+  background: #1f2937;
+  border-radius: 12px;
+  padding: 30px;
+  text-align: center;
+}
+
+.card h2 {
+  margin-bottom: 15px;
+}
+
+.card p {
+  font-size: 28px;
+  font-weight: bold;
+}
+
+.closed {
+  color: #22c55e;
+}
+
+.open {
+  color: #ef4444;
+}
+
+.halfopen {
+  color: #facc15;
+}

@@ -1,0 +1,22 @@
+# Node
+frontend/node_modules
+
+# Vite
+frontend/dist
+
+# Logs
+*.log
+
+# Mac
+.DS_Store
+
+# Go binaries
+primary-api/primary-api
+secondary-api/secondary-api
+sentinel/sentinel
+
+# VS Code
+.vscode
+
+# Environment files
+.env
