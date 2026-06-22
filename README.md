@@ -1,6 +1,6 @@
 # Project Sentinel
 
-A lightweight service resiliency platform built using **Go**, **React**, **WebSockets**, and **Docker**.
+A lightweight service resiliency platform built using Go, React, WebSockets, Docker, and Toxiproxy.
 
 ---
 
@@ -14,8 +14,9 @@ The system consists of:
 * Secondary API
 * Sentinel Gateway
 * React Dashboard
+* Toxiproxy (for chaos testing)
 
-When the Primary API becomes unavailable, Sentinel automatically routes traffic to the Secondary API and updates the dashboard in real time.
+When the Primary API becomes unavailable or experiences network degradation, Sentinel automatically redirects traffic to the Secondary API and updates the dashboard in real time.
 
 ---
 
@@ -23,15 +24,15 @@ When the Primary API becomes unavailable, Sentinel automatically routes traffic 
 
 ## Failover Routing
 
-Sentinel forwards requests to the Primary API.
+Sentinel forwards requests to the Primary API during normal operation.
 
-If the Primary API becomes unavailable, traffic is automatically redirected to the Secondary API.
+If the Primary API fails or becomes unhealthy, traffic is automatically redirected to the Secondary API.
 
 ---
 
 ## Circuit Breaker
 
-The circuit breaker follows three states:
+The Circuit Breaker follows three states:
 
 ### CLOSED
 
@@ -41,7 +42,7 @@ All requests are routed to the Primary API.
 
 ### OPEN
 
-After three consecutive failures, Sentinel stops sending traffic to the Primary API and routes all requests directly to the Secondary API.
+After three consecutive failures, Sentinel stops sending traffic to the Primary API and routes requests directly to the Secondary API.
 
 ### HALF_OPEN
 
@@ -60,7 +61,7 @@ Sentinel exposes runtime metrics through:
 GET /metrics
 ```
 
-Example response:
+Example:
 
 ```json
 {
@@ -73,9 +74,9 @@ Example response:
 
 ---
 
-## Real-Time Telemetry
+## WebSocket Telemetry
 
-The dashboard receives live updates using WebSockets.
+The dashboard receives real-time updates through WebSockets.
 
 Endpoint:
 
@@ -83,7 +84,7 @@ Endpoint:
 ws://localhost:8080/ws
 ```
 
-Metrics are pushed from Sentinel to the frontend without requiring manual refreshes.
+Metrics are pushed from Sentinel to connected clients without requiring manual refreshes.
 
 ---
 
@@ -92,21 +93,15 @@ Metrics are pushed from Sentinel to the frontend without requiring manual refres
 The dashboard displays:
 
 * Circuit State
-* Total Requests
+* Request Count
 * Failure Count
-* Current Route
+* Active Route
 
 Circuit states are color coded:
 
 * Green → CLOSED
 * Yellow → HALF_OPEN
 * Red → OPEN
-
----
-
-## Network Fault Testing
-
-Toxiproxy was used to simulate network latency and verify circuit breaker behavior under degraded network conditions.
 
 ---
 
@@ -117,12 +112,11 @@ Toxiproxy was used to simulate network latency and verify circuit breaker behavi
                  |    Frontend    |
                  +--------+-------+
                           |
-                          |
-                    WebSocket
+                     WebSocket
                           |
                           v
                  +----------------+
-                 |    Sentinel     |
+                 |    Sentinel    |
                  +--------+-------+
                           |
               +-----------+-----------+
@@ -136,28 +130,36 @@ Toxiproxy was used to simulate network latency and verify circuit breaker behavi
 
 ---
 
-# Tech Stack
+# Architectural Decisions
 
-## Backend
+## Circuit Breaker
 
-* Go
-* Gorilla WebSocket
+The Circuit Breaker pattern was implemented to improve resilience.
 
-## Frontend
+Instead of continuously sending requests to a failing service, Sentinel tracks failures and opens the circuit after a threshold is reached.
 
-* React
-* Vite
+This prevents repeated requests to unhealthy services and allows traffic to be routed to a healthy backup service.
 
-## Infrastructure
+---
 
-* Docker
-* Docker Compose
+## React Dashboard
 
-## Design Patterns
+React was chosen to provide a lightweight monitoring dashboard that displays the current state of the system.
 
-* Circuit Breaker
-* Failover Routing
-* WebSocket Telemetry
+The dashboard provides visibility into:
+
+* Circuit state
+* Failure count
+* Request count
+* Current routing destination
+
+---
+
+## WebSockets
+
+WebSockets were used instead of frequent polling.
+
+This allows Sentinel to push updates immediately whenever metrics change, reducing unnecessary network requests and improving responsiveness.
 
 ---
 
@@ -224,7 +226,7 @@ npm install
 npm run dev
 ```
 
-Frontend URL:
+Frontend:
 
 ```text
 http://localhost:5173
@@ -240,39 +242,11 @@ From the project root:
 docker compose up --build
 ```
 
-Frontend URL:
+Frontend:
 
 ```text
 http://localhost:5173
 ```
-
----
-
-# Testing Failover
-
-Start all services.
-
-Send requests through Sentinel:
-
-```bash
-curl localhost:8080/api
-```
-
-Stop the Primary API and continue sending requests.
-
-Observe:
-
-* Failure count increases
-* Route changes to SECONDARY
-* Circuit transitions to OPEN
-
-Restart the Primary API.
-
-After the recovery period:
-
-* Circuit transitions to HALF_OPEN
-* Successful test request closes the circuit
-* Traffic resumes through the Primary API
 
 ---
 
@@ -297,6 +271,124 @@ GET /api
 ```text
 GET /api
 ```
+
+---
+
+# Failover Testing
+
+Start all services:
+
+```bash
+docker compose up --build
+```
+
+Stop the Primary API:
+
+```bash
+docker stop project-sentinel-primary-api-1
+```
+
+Send requests:
+
+```bash
+curl localhost:8080/api
+```
+
+Observe:
+
+* Failure count increases
+* Route changes to SECONDARY
+* Circuit transitions to OPEN
+
+Restart Primary:
+
+```bash
+docker start project-sentinel-primary-api-1
+```
+
+After the recovery period, the circuit transitions through HALF_OPEN and returns to CLOSED.
+
+---
+
+# Toxiproxy Chaos Testing
+
+Toxiproxy was used to simulate network degradation and validate Circuit Breaker behavior.
+
+## Create Proxy
+
+```bash
+curl -X POST http://localhost:8474/proxies \
+-H "Content-Type: application/json" \
+-d '{
+  "name":"primary",
+  "listen":"0.0.0.0:8666",
+  "upstream":"primary-api:8081"
+}'
+```
+
+## Inject Latency
+
+```bash
+curl -X POST http://localhost:8474/proxies/primary/toxics \
+-H "Content-Type: application/json" \
+-d '{
+  "name":"latency_down",
+  "type":"latency",
+  "stream":"downstream",
+  "attributes":{
+    "latency":5000
+  }
+}'
+```
+
+## Expected Behaviour
+
+* Sentinel timeout is 200ms
+* Toxiproxy injects 5000ms latency
+* Requests to Primary begin timing out
+* Failure count increases
+* Circuit transitions to OPEN
+* Traffic is redirected to Secondary
+
+This validates that the system can tolerate degraded network conditions without requiring a complete service outage.
+
+---
+
+# Technologies Used
+
+## Backend
+
+* Go
+* Gorilla WebSocket
+
+## Frontend
+
+* React
+* Vite
+
+## Infrastructure
+
+* Docker
+* Docker Compose
+* Toxiproxy
+
+## Design Patterns
+
+* Circuit Breaker
+* Failover Routing
+* Real-Time Telemetry
+
+---
+
+# Future Improvements
+
+* Persistent metrics storage
+* Prometheus integration
+* Kubernetes deployment
+* Automated Toxiproxy scenarios
+* Health-check endpoints
+
+---
 
 # Author
 
