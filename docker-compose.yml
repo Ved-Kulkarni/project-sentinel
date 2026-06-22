@@ -28,3 +28,9 @@ services:
       - "5173:5173"
     depends_on:
       - sentinel
+
+  toxiproxy:
+    image: shopify/toxiproxy
+    ports:
+      - "8474:8474"
+      - "8666:8666"
