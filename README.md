@@ -104,6 +104,12 @@ Circuit states are color coded:
 
 ---
 
+## Network Fault Testing
+
+Toxiproxy was used to simulate network latency and verify circuit breaker behavior under degraded network conditions.
+
+---
+
 # Architecture
 
 ```text
